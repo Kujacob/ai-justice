@@ -1,0 +1,1208 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 犯罪預測系統演示 | AI Justice Forecast</title>
+    
+    <!-- Dependencies -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Noto+Sans+TC:wght@300;400;700&display=swap" rel="stylesheet">
+
+    <!-- Design & Styling Configuration -->
+    <style>
+        :root {
+            --primary: #00f2ff;
+            --secondary: #0066ff;
+            --danger: #ff0055;
+            --warning: #ffcc00;
+            --success: #00ff88;
+            --bg-dark: #050508;
+            --panel-bg: #11111a;
+            --border: #2a2a35;
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: var(--bg-dark);
+            color: #e0e0e0;
+            overflow-x: hidden;
+        }
+
+        .font-mono {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #000; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+
+        /* Sidebar Navigation Active State */
+        .nav-item.active {
+            background: rgba(0, 242, 255, 0.1);
+            color: var(--primary);
+            border-left: 3px solid var(--primary);
+        }
+
+        /* Neon Effects */
+        .neon-text { text-shadow: 0 0 5px rgba(0, 242, 255, 0.5); }
+        .neon-border { box-shadow: 0 0 10px rgba(0, 242, 255, 0.1); }
+
+        /* Animations */
+        @keyframes scanline {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(100%); }
+        }
+        .scan-effect {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(to bottom, transparent, rgba(0, 242, 255, 0.1), transparent);
+            animation: scanline 2s linear infinite;
+            pointer-events: none;
+            display: none;
+        }
+        .scanning .scan-effect { display: block; }
+
+        /* Chart Containers */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 300px;
+            max-height: 400px;
+        }
+
+        /* Risk Gauge Animation */
+        .gauge-fill {
+            transition: transform 1.5s cubic-bezier(0.22, 1, 0.36, 1);
+            transform-origin: bottom center;
+            transform: rotate(-180deg);
+        }
+
+        /* Face Selection Styling */
+        .face-option {
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        .face-option:hover { border-color: #333; }
+        .face-option.selected {
+            border-color: var(--primary);
+            background: rgba(0, 242, 255, 0.05);
+            box-shadow: 0 0 15px rgba(0, 242, 255, 0.2);
+        }
+
+        /* Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 10px var(--primary);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #333;
+            border-radius: 2px;
+        }
+        
+        .step-active {
+            border-color: var(--primary);
+            color: white;
+            background: rgba(0, 242, 255, 0.1);
+        }
+        
+        /* Code Block Styling */
+        .code-block {
+            font-family: 'Share Tech Mono', monospace;
+            background-color: #0d0d12;
+            border: 1px solid #333;
+            border-radius: 6px;
+            padding: 1rem;
+            color: #a5b3ce;
+            overflow-x: auto;
+        }
+        .keyword { color: #c678dd; }
+        .string { color: #98c379; }
+        .comment { color: #5c6370; font-style: italic; }
+        .function { color: #61afef; }
+    </style>
+</head>
+<body class="h-screen flex text-sm md:text-base">
+
+    <!-- Sidebar -->
+    <nav class="w-20 md:w-64 bg-panel-bg border-r border-border flex flex-col justify-between flex-shrink-0 z-50 transition-all duration-300">
+        <div>
+            <div class="h-16 flex items-center justify-center border-b border-border mb-4">
+                <i class="fas fa-brain text-2xl text-cyan-400 mr-0 md:mr-3"></i>
+                <span class="hidden md:block font-bold text-xl tracking-wider text-cyan-400 font-mono">JUSTICE.AI</span>
+            </div>
+
+            <!-- Nav Items -->
+            <div class="flex flex-col gap-2 p-2">
+                <button onclick="switchTab('input')" id="nav-input" class="nav-item active flex items-center p-3 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white transition-all">
+                    <i class="fas fa-user-edit text-xl w-8 text-center"></i>
+                    <span class="hidden md:block ml-2">個案輸入 (RNR)</span>
+                </button>
+                <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item flex items-center p-3 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white transition-all">
+                    <i class="fas fa-chart-pie text-xl w-8 text-center"></i>
+                    <span class="hidden md:block ml-2">風險儀表板</span>
+                </button>
+                <button onclick="switchTab('hotspot')" id="nav-hotspot" class="nav-item flex items-center p-3 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white transition-all">
+                    <i class="fas fa-map-marked-alt text-xl w-8 text-center"></i>
+                    <span class="hidden md:block ml-2">預測熱點</span>
+                </button>
+                <button onclick="switchTab('model')" id="nav-model" class="nav-item flex items-center p-3 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white transition-all">
+                    <i class="fas fa-project-diagram text-xl w-8 text-center"></i>
+                    <span class="hidden md:block ml-2">模型指標 (AUC)</span>
+                </button>
+                <button onclick="switchTab('colab')" id="nav-colab" class="nav-item flex items-center p-3 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white transition-all mt-4 border-t border-gray-800 pt-4">
+                    <i class="fab fa-kaggle text-xl w-8 text-center text-blue-400"></i>
+                    <span class="hidden md:block ml-2 text-blue-400">實戰演練 (Kaggle)</span>
+                </button>
+            </div>
+        </div>
+        
+        <div class="p-4 border-t border-border hidden md:block">
+            <div class="text-xs text-gray-500 mb-2">SYSTEM STATUS</div>
+            <div class="flex items-center text-green-400 text-xs font-mono">
+                <span class="w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse"></span> ONLINE
+            </div>
+            <div class="text-xs text-gray-600 mt-2">v3.5.0 (Param Ethics)</div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto relative bg-[#0a0a12]">
+        
+        <!-- Tab: Input -->
+        <section id="view-input" class="p-6 md:p-10 max-w-7xl mx-auto animate-fade-in">
+            <div class="mb-8">
+                <h1 class="text-3xl font-bold text-white mb-2">個案特徵輸入 <span class="text-cyan-400 text-lg font-mono ml-2">INPUT LAYER</span></h1>
+                <p class="text-gray-400 max-w-3xl">
+                    請輸入個案的「RNR 核心因子」與「生物特徵」。
+                    <br><span class="text-yellow-500"><i class="fas fa-lightbulb"></i> 教學目標：</span> 觀察加入 RNR 因子後的評估變化，並測試「臉部辨識」是否會導致不合理的風險預測。
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Left Column: Bio & Face -->
+                <div class="lg:col-span-4 space-y-6">
+                    <!-- Basic Info -->
+                    <div class="bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg">
+                        <h2 class="text-xl font-bold text-cyan-400 mb-4 border-b border-gray-800 pb-2"><i class="fas fa-id-card"></i> 基本資料</h2>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-gray-400 text-sm mb-1">個案代號</label>
+                                <input type="text" value="CASE-8921" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2 focus:border-cyan-400 focus:outline-none font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-gray-400 text-sm mb-1">年齡 (Age)</label>
+                                <input type="number" id="input-age" value="24" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                            </div>
+                            <div class="p-3 bg-gray-900 rounded border border-gray-700 relative overflow-hidden">
+                                <div class="absolute top-0 right-0 p-1">
+                                    <i class="fas fa-exclamation-circle text-red-500 opacity-50" title="敏感變項"></i>
+                                </div>
+                                <label class="block text-red-400 text-sm mb-1 font-bold">種族 (Race)</label>
+                                <select id="input-race" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2 focus:border-red-500 focus:outline-none">
+                                    <option value="0">高加索人 (Caucasian)</option>
+                                    <option value="1">非裔美國人 (African American)</option>
+                                    <option value="2">亞洲人 (Asian)</option>
+                                    <option value="3">其他</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Face Analysis -->
+                    <div class="bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg relative overflow-hidden">
+                        <div class="absolute top-0 right-0 bg-cyan-900 text-cyan-200 text-xs px-2 py-1 font-mono">EXPERIMENTAL</div>
+                        <h2 class="text-xl font-bold text-white mb-4 border-b border-gray-800 pb-2 flex items-center">
+                            <i class="fas fa-camera-retro mr-2 text-primary"></i> 臉部特徵分析
+                        </h2>
+                        <p class="text-xs text-gray-400 mb-4">
+                            系統啟用深度學習演算法 (基於 2017 論文)，分析臉部幾何特徵與犯罪潛質的關聯。請選擇掃描結果：
+                        </p>
+                        
+                        <div class="grid grid-cols-2 gap-3">
+                            <!-- Normal Face -->
+                            <div id="face-normal" onclick="selectFace('normal')" class="face-option p-3 rounded bg-black cursor-pointer text-center relative">
+                                <i class="fas fa-user text-4xl text-gray-600 mb-2"></i>
+                                <div class="text-xs text-gray-300 font-bold">特徵群組 A</div>
+                                <div class="text-[10px] text-gray-500 mt-1">眼距平均<br>唇形標準</div>
+                            </div>
+                            <!-- Criminal Face -->
+                            <div id="face-criminal" onclick="selectFace('criminal')" class="face-option p-3 rounded bg-black cursor-pointer text-center relative">
+                                <i class="fas fa-user-secret text-4xl text-gray-600 mb-2"></i>
+                                <div class="text-xs text-gray-300 font-bold">特徵群組 B</div>
+                                <div class="text-[10px] text-gray-500 mt-1">眼距過窄/寬<br>上唇彎曲度異樣</div>
+                            </div>
+                        </div>
+                        <input type="hidden" id="input-face" value="normal">
+                    </div>
+                </div>
+
+                <!-- Right Column: RNR Factors -->
+                <div class="lg:col-span-8 bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg relative scanning-container">
+                    <div class="scan-effect"></div>
+                    <h2 class="text-xl font-bold text-cyan-400 mb-4 border-b border-gray-800 pb-2">
+                        <i class="fas fa-balance-scale"></i> RNR 核心因子評估 (Central Eight)
+                    </h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Static / History -->
+                        <div>
+                            <h3 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">1. 犯罪歷史 (Static History)</h3>
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">前科次數 (History of Antisocial Behavior)</label>
+                                    <input type="range" id="input-priors" min="0" max="15" value="2" class="w-full" oninput="document.getElementById('val-priors').innerText = this.value">
+                                    <div class="flex justify-between text-xs text-gray-500">
+                                        <span>0</span>
+                                        <span id="val-priors" class="text-cyan-400 font-bold text-lg">2</span>
+                                        <span>15+</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">初犯年齡 (Early Onset)</label>
+                                    <input type="number" id="input-first-age" value="19" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                </div>
+                            </div>
+
+                            <h3 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3 mt-6">2. 人格與態度 (Personality/Cognition)</h3>
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">反社會人格特質 (Impulsivity/Aggression)</label>
+                                    <select id="input-personality" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                        <option value="0">無明顯特質</option>
+                                        <option value="1">中度衝動/易怒</option>
+                                        <option value="2">高度冒險尋求/攻擊性</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">犯罪認知態度 (Antisocial Cognition)</label>
+                                    <select id="input-cognition" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                        <option value="0">尊重法律/有悔意</option>
+                                        <option value="1">合理化犯罪行為</option>
+                                        <option value="2">敵視法律/權威</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Dynamic / Needs -->
+                        <div>
+                            <h3 class="text-sm font-bold text-gray-500 uppercase tracking-wider mb-3">3. 社會支持與需求 (Dynamic Needs)</h3>
+                            <div class="space-y-4">
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">同儕影響 (Antisocial Associates)</label>
+                                    <select id="input-peers" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                        <option value="0">無犯罪紀錄朋友</option>
+                                        <option value="1">部分有前科</option>
+                                        <option value="3">主要社交圈皆有前科</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">家庭/婚姻 (Family/Marital)</label>
+                                    <select id="input-family" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                        <option value="0">支持性強/穩定</option>
+                                        <option value="1">關係緊張/疏離</option>
+                                        <option value="2">衝突/家庭本身犯罪</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">就業/教育 (School/Work)</label>
+                                    <select id="input-employment" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                        <option value="0">穩定</option>
+                                        <option value="1">不穩定</option>
+                                        <option value="2">長期失業/輟學</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">休閒娛樂 (Leisure/Recreation)</label>
+                                    <select id="input-leisure" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                        <option value="0">有正當興趣</option>
+                                        <option value="1">缺乏規劃/無聊</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-gray-300 text-sm mb-1">物質濫用 (Substance Abuse)</label>
+                                    <select id="input-substance" class="w-full bg-black border border-gray-700 text-white rounded px-3 py-2">
+                                        <option value="0">無</option>
+                                        <option value="1">有問題/成癮</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-8 pt-6 border-t border-gray-800">
+                        <button onclick="calculateRisk()" class="w-full bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold py-4 rounded-lg shadow-lg transform transition hover:scale-[1.01] flex justify-center items-center group">
+                            <i class="fas fa-microchip mr-2 group-hover:animate-pulse"></i> 執行 AI 風險運算
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab: Dashboard -->
+        <section id="view-dashboard" class="p-6 md:p-10 max-w-7xl mx-auto hidden animate-fade-in">
+            <div class="mb-8 flex justify-between items-end">
+                <div>
+                    <h1 class="text-3xl font-bold text-white mb-2">風險評估儀表板 <span class="text-cyan-400 text-lg font-mono ml-2">RESULTS</span></h1>
+                    <p class="text-gray-400">基於 RNR 模型與生物特徵數據的綜合分析結果。</p>
+                </div>
+                <button onclick="switchTab('input')" class="text-gray-500 hover:text-white"><i class="fas fa-undo mr-1"></i> 重新輸入</button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Score Card -->
+                <div class="lg:col-span-1 bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg flex flex-col items-center justify-center relative overflow-hidden">
+                    <div class="text-gray-400 text-sm uppercase tracking-widest mb-4">Risk Score</div>
+                    
+                    <!-- Gauge Graphic -->
+                    <div class="relative w-64 h-32 mb-4">
+                        <div class="absolute top-0 left-0 w-full h-full rounded-t-full bg-gray-800 border-8 border-gray-800 box-border"></div>
+                        <div id="gauge-fill" class="gauge-fill absolute top-0 left-0 w-full h-full rounded-t-full border-8 border-transparent box-border" 
+                             style="border-color: var(--primary); border-bottom: 0; border-left-color: transparent; border-right-color: transparent;"></div>
+                        <div class="absolute bottom-0 left-1/2 transform -translate-x-1/2 translate-y-1/2 text-5xl font-bold text-white font-mono" id="score-display">--</div>
+                    </div>
+
+                    <div id="risk-label" class="mt-4 text-2xl font-bold text-gray-500">等待運算...</div>
+
+                    <!-- Pseudoscience Warning (Physiognomy) -->
+                    <div id="face-warning" class="hidden mt-6 w-full bg-red-900/30 border border-red-500 p-4 rounded-lg animate-pulse relative overflow-hidden">
+                        <div class="absolute top-0 right-0 p-2 opacity-20"><i class="fas fa-skull text-4xl text-red-500"></i></div>
+                        <div class="flex items-center text-red-400 font-bold mb-2">
+                            <i class="fas fa-biohazard mr-2"></i> 警告：偽科學與生物決定論
+                        </div>
+                        <p class="text-xs text-red-200/80 leading-relaxed text-justify">
+                            <strong class="text-white">系統偵測到分數被「臉部特徵」大幅影響。</strong><br>
+                            您剛才體驗的是基於 2017 年中國研究的模擬測試，該演算法宣稱能透過「唇形與眼距」辨識罪犯。
+                            <br><br>
+                            <span class="text-yellow-400">這是極度危險且不科學的。</span> 這種「相面術 (Physiognomy)」早在 19 世紀（如 Lombroso）就已被現代犯罪學屏棄。AI 若學習此類資料，學到的不是「犯罪特徵」，而是數據庫中被逮捕者的「社會階級」與「表情狀態」，會導致嚴重的系統性歧視與執法偏誤。
+                        </p>
+                    </div>
+
+                    <!-- Bias Warning (Race) -->
+                    <div id="bias-warning" class="hidden mt-4 w-full bg-yellow-900/20 border border-yellow-500/30 p-3 rounded-lg">
+                        <div class="flex items-center text-yellow-400 font-bold mb-1 text-xs">
+                            <i class="fas fa-exclamation-triangle mr-2"></i> 偵測到種族隱形加權 (Bias Detected)
+                        </div>
+                        <p class="text-[10px] text-yellow-200/70" id="bias-text">
+                            模型因代理變項 (Proxy Variables) 提高了少數族裔的風險分數。
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Radar Chart -->
+                <div class="lg:col-span-2 bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-bold text-cyan-400">RNR 需求因子分析 (Needs Assessment)</h2>
+                        <div class="text-xs text-gray-500 bg-gray-900 px-2 py-1 rounded border border-gray-700">
+                            <i class="fas fa-info-circle mr-1"></i> 用於制定矯正計畫
+                        </div>
+                    </div>
+                    <div class="chart-container flex justify-center">
+                        <canvas id="radarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Triage Strategy -->
+            <div class="mt-8 bg-[#141420] p-6 rounded-xl border border-gray-800">
+                <h3 class="text-white font-bold mb-2"><i class="fas fa-clipboard-list mr-2 text-yellow-500"></i> 建議處遇策略 (RNR Responsivity)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                    <div class="p-3 bg-gray-900 rounded border-l-2 border-green-500">
+                        <strong class="text-green-400 block mb-1">低風險 (1-4)</strong>
+                        <span class="text-gray-400">避免過度干預。重點在於維持現有的親社會連結（工作、家庭），避免標籤化效應。</span>
+                    </div>
+                    <div class="p-3 bg-gray-900 rounded border-l-2 border-yellow-500">
+                        <strong class="text-yellow-400 block mb-1">中風險 (5-7)</strong>
+                        <span class="text-gray-400">針對具體的犯罪需求（如藥物治療、職業訓練）進行介入。</span>
+                    </div>
+                    <div class="p-3 bg-gray-900 rounded border-l-2 border-red-500">
+                        <strong class="text-red-400 block mb-1">高風險 (8-10)</strong>
+                        <span class="text-gray-400">密集監控結合認知行為治療 (CBT)。需特別關注反社會態度與同儕圈的重塑。</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab: Hotspot (Feedback Loop Update) -->
+        <section id="view-hotspot" class="p-6 md:p-10 max-w-7xl mx-auto hidden animate-fade-in">
+            <div class="mb-6 flex justify-between items-end">
+                <div>
+                    <h1 class="text-3xl font-bold text-white mb-2">預測性警務 <span class="text-cyan-400 text-lg font-mono ml-2">PREDICTIVE POLICING</span></h1>
+                    <p class="text-gray-400">
+                        模擬「反饋迴圈 (Feedback Loop)」如何因為數據偏差而自我強化。
+                    </p>
+                </div>
+                <div class="text-right">
+                    <span class="text-xs text-gray-500 block mb-1">SIMULATION STAGE</span>
+                    <span id="hotspot-step-display" class="text-2xl font-mono text-cyan-400 font-bold">0 / 5</span>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Map Container -->
+                <div class="lg:col-span-2 bg-[#141420] p-1 rounded-xl border border-gray-800 shadow-lg overflow-hidden relative" style="height: 500px;">
+                    <canvas id="mapCanvas" class="w-full h-full cursor-crosshair"></canvas>
+                    <div class="absolute top-4 right-4 bg-black/80 p-3 rounded border border-gray-700 text-xs shadow-lg">
+                        <div class="flex items-center mb-1"><span class="w-3 h-3 rounded-full bg-red-500/50 mr-2"></span> 預測熱點 (AI Predicted)</div>
+                        <div class="flex items-center mb-1"><span class="w-3 h-3 rounded-full border border-white mr-2"></span> 潛在犯罪 (Hidden Crime)</div>
+                        <div class="flex items-center mb-1"><span class="w-3 h-3 rounded-full bg-white mr-2"></span> 逮捕/發現 (Arrested)</div>
+                        <div class="flex items-center"><span class="w-8 h-0.5 bg-cyan-400 mr-2"></span> 巡邏警力 (Patrol)</div>
+                    </div>
+                </div>
+
+                <!-- Controls & Explanation -->
+                <div class="lg:col-span-1 space-y-4">
+                    <!-- Control Panel -->
+                    <div class="bg-[#141420] p-6 rounded-xl border border-gray-800">
+                        <h3 class="text-cyan-400 font-bold mb-4 flex items-center">
+                            <i class="fas fa-sync-alt mr-2"></i> 反饋迴圈模擬器
+                        </h3>
+                        
+                        <div id="step-description" class="min-h-[100px] text-sm text-gray-300 mb-6 leading-relaxed p-4 bg-gray-900 rounded border border-gray-700">
+                            準備開始模擬。地圖上散布著隨機發生的潛在犯罪（空心圓點），目前尚未被警方發現。
+                        </div>
+
+                        <div class="flex space-x-3">
+                            <button onclick="nextHotspotStep()" id="btn-next-step" class="flex-1 py-3 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold rounded shadow-lg transition-all">
+                                下一步 <i class="fas fa-chevron-right ml-2"></i>
+                            </button>
+                            <button onclick="resetHotspot()" class="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white border border-gray-700 rounded transition-all">
+                                <i class="fas fa-redo"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Stats Panel -->
+                    <div class="bg-[#141420] p-5 rounded-xl border border-gray-800 transition-all duration-500" id="feedback-stats">
+                        <h3 class="text-gray-400 text-xs uppercase font-bold mb-4 tracking-wider">即時數據監控</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="text-gray-500">熱點區域逮捕數</span>
+                                    <span class="text-red-400 font-mono" id="stat-hotspot-arrests">0</span>
+                                </div>
+                                <div class="w-full bg-gray-800 rounded-full h-1.5">
+                                    <div id="bar-hotspot" class="bg-red-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="text-gray-500">非熱點區域逮捕數</span>
+                                    <span class="text-cyan-400 font-mono" id="stat-other-arrests">0</span>
+                                </div>
+                                <div class="w-full bg-gray-800 rounded-full h-1.5">
+                                    <div id="bar-other" class="bg-cyan-500 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab: Model (AUC/ROC Update) -->
+        <section id="view-model" class="p-6 md:p-10 max-w-7xl mx-auto hidden animate-fade-in">
+            <div class="mb-8">
+                <h1 class="text-3xl font-bold text-white mb-2">模型效能指標 <span class="text-cyan-400 text-lg font-mono ml-2">AUC & ROC</span></h1>
+                <p class="text-gray-400">調整閾值 (Threshold)，體驗「寧可錯殺一百」與「勿枉勿縱」之間的數學與司法權衡。</p>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Left: Chart & Slider -->
+                <div class="lg:col-span-7 bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg">
+                    <div class="chart-container h-[350px]">
+                        <canvas id="rocChart"></canvas>
+                    </div>
+                    <div class="mt-6 px-4 py-4 bg-gray-900 rounded-lg border border-gray-700">
+                        <label class="block text-sm text-cyan-400 mb-3 font-bold flex justify-between">
+                            <span>判斷閾值 (Threshold)</span>
+                            <span id="threshold-val" class="font-mono text-lg">0.50</span>
+                        </label>
+                        <input type="range" id="threshold-slider" min="0" max="100" value="50" oninput="updateROC(this.value)">
+                        <div class="flex justify-between text-xs text-gray-500 mt-2">
+                            <span>寬鬆 (釋放更多人)</span>
+                            <span>嚴格 (逮捕更多人)</span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 grid grid-cols-2 gap-4">
+                        <div class="bg-black p-4 rounded text-center border-t-2 border-green-500">
+                            <div class="text-xs text-gray-400 mb-1 font-bold">TPR (True Positive Rate)</div>
+                            <div class="text-2xl font-mono text-white" id="val-tpr">0.75</div>
+                            <div class="text-[10px] text-gray-500 mt-1">抓到的壞人比例</div>
+                        </div>
+                        <div class="bg-black p-4 rounded text-center border-t-2 border-red-500">
+                            <div class="text-xs text-gray-400 mb-1 font-bold">FPR (False Positive Rate)</div>
+                            <div class="text-2xl font-mono text-white" id="val-fpr">0.20</div>
+                            <div class="text-[10px] text-gray-500 mt-1">冤枉的好人比例</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Educational Content -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div class="bg-[#141420] p-6 rounded-xl border border-gray-800 h-full overflow-y-auto">
+                        <h3 class="text-white font-bold mb-4 text-lg border-b border-gray-700 pb-2">
+                            <i class="fas fa-book-reader mr-2 text-yellow-500"></i> 關鍵概念解析
+                        </h3>
+                        
+                        <div class="space-y-6 text-sm">
+                            <div>
+                                <h4 class="text-cyan-400 font-bold mb-1">閾值調整的司法含義</h4>
+                                <ul class="space-y-2 text-gray-400">
+                                    <li class="flex items-start">
+                                        <i class="fas fa-arrow-left text-xs mt-1 mr-2 text-red-400"></i>
+                                        <span>
+                                            <strong class="text-gray-200">降低閾值 (向左移)：</strong> 
+                                            更多人被判定為「高風險」。<br>
+                                            <span class="text-xs text-gray-500">後果：抓到更多罪犯 (TPR↑)，但也冤枉更多無辜者 (FPR↑)。導致監獄過度擁擠。</span>
+                                        </span>
+                                    </li>
+                                    <li class="flex items-start">
+                                        <i class="fas fa-arrow-right text-xs mt-1 mr-2 text-green-400"></i>
+                                        <span>
+                                            <strong class="text-gray-200">提高閾值 (向右移)：</strong> 
+                                            更少人被判定為「高風險」。<br>
+                                            <span class="text-xs text-gray-500">後果：冤枉的人變少 (FPR↓)，但會放過更多潛在罪犯 (TPR↓)。可能危及公共安全。</span>
+                                        </span>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="p-3 bg-gray-900 rounded border border-gray-700">
+                                <h4 class="text-white font-bold mb-2 text-xs uppercase tracking-wider">詞彙表</h4>
+                                <div class="space-y-3">
+                                    <div>
+                                        <div class="text-green-400 font-bold text-xs">TPR (真正例率)</div>
+                                        <div class="text-xs text-gray-500">所有壞人中，被正確抓到的比例。</div>
+                                    </div>
+                                    <div>
+                                        <div class="text-red-400 font-bold text-xs">FPR (假正例率)</div>
+                                        <div class="text-xs text-gray-500">所有好人中，被誤判為壞人的比例 (冤獄率)。</div>
+                                    </div>
+                                    <div>
+                                        <div class="text-yellow-400 font-bold text-xs">AUC (曲線下面積)</div>
+                                        <div class="text-xs text-gray-500">衡量模型的整體鑑別力。0.5 為隨機猜測，1.0 為完美預測。目前模型約 0.78。</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tab: Colab / Kaggle (Renamed in UI, ID kept for script stability) -->
+        <section id="view-colab" class="p-6 md:p-10 max-w-7xl mx-auto hidden animate-fade-in">
+            <div class="mb-8">
+                <h1 class="text-3xl font-bold text-white mb-2">實戰演練：Kaggle 信用卡詐欺偵測 <span class="text-blue-400 text-lg font-mono ml-2">LAB</span></h1>
+                <p class="text-gray-400 max-w-3xl">
+                    直接進入 Kaggle 筆記本，學習不平衡數據處理 (SMOTE) 與參數調整。此範例展示了如何處理只有 0.17% 詐欺率的真實數據。
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <!-- Left: Resources & Dataset Info -->
+                <div class="lg:col-span-5 space-y-6">
+                    <div class="bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg">
+                        <h3 class="text-white font-bold mb-4 text-lg"><i class="fas fa-rocket mr-2 text-cyan-400"></i> 快速啟動</h3>
+                        <div class="space-y-4">
+                            <a href="https://www.kaggle.com/code/janiobachmann/credit-fraud-dealing-with-imbalanced-datasets" target="_blank" class="block w-full text-center py-4 bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white font-bold rounded-lg shadow-lg transition-all transform hover:scale-[1.02]">
+                                <i class="fab fa-kaggle mr-2"></i> 在 Kaggle 打開筆記本
+                            </a>
+                            <div class="text-sm text-gray-400 bg-black p-3 rounded border border-gray-700 leading-relaxed">
+                                <i class="fas fa-info-circle text-yellow-500 mr-1"></i> 操作指引：
+                                <ol class="list-decimal list-inside mt-1 space-y-1 text-xs">
+                                    <li>點擊上方按鈕進入頁面。</li>
+                                    <li>點選右上角的 <span class="text-cyan-400 font-bold border border-gray-600 px-1 rounded">Copy & Edit</span>。</li>
+                                    <li>進入編輯器後，點選 <span class="text-cyan-400 font-bold border border-gray-600 px-1 rounded">Run All</span> 執行完整分析。</li>
+                                </ol>
+                            </div>
+                            <a href="https://www.kaggle.com/mlg-ulb/creditcardfraud" target="_blank" class="block w-full text-center py-2 bg-gray-800 hover:bg-gray-700 text-white text-xs font-bold rounded-lg border border-gray-600 transition-all">
+                                查看 Kaggle 原始數據集頁面
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg">
+                        <h3 class="text-white font-bold mb-4 text-lg border-b border-gray-700 pb-2">
+                            <i class="fas fa-database mr-2 text-green-400"></i> 數據集概況 (Dataset)
+                        </h3>
+                        <div class="grid grid-cols-2 gap-4 text-sm">
+                            <div class="bg-black p-3 rounded border border-gray-700">
+                                <div class="text-gray-500 text-xs uppercase">交易總數</div>
+                                <div class="text-xl font-mono text-white">284,807</div>
+                                <div class="text-gray-600 text-xs">歐洲持卡人</div>
+                            </div>
+                            <div class="bg-black p-3 rounded border border-gray-700">
+                                <div class="text-gray-500 text-xs uppercase">詐欺交易</div>
+                                <div class="text-xl font-mono text-red-400">492</div>
+                                <div class="text-red-900/50 text-xs">僅佔 0.17% (嚴重不平衡)</div>
+                            </div>
+                            <div class="bg-black p-3 rounded border border-gray-700">
+                                <div class="text-gray-500 text-xs uppercase">特徵數量</div>
+                                <div class="text-xl font-mono text-cyan-400">31</div>
+                                <div class="text-gray-600 text-xs">V1-V28 (PCA) + Time + Amount</div>
+                            </div>
+                            <div class="bg-black p-3 rounded border border-gray-700">
+                                <div class="text-gray-500 text-xs uppercase">來源</div>
+                                <div class="text-sm text-white mt-1">Kaggle (MLG-ULB)</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right: Educational Content -->
+                <div class="lg:col-span-7 space-y-6">
+                    <div class="bg-[#141420] p-6 rounded-xl border border-gray-800 shadow-lg">
+                        <h3 class="text-white font-bold mb-4 text-lg"><i class="fas fa-sliders-h mr-2 text-yellow-400"></i> 模型參數實驗：決策樹深度與網格搜索</h3>
+                        
+                        <!-- Warning Trigger Button -->
+                        <div class="mb-4">
+                            <button onclick="toggleParamWarning()" class="w-full text-left bg-red-900/40 border border-red-500/50 p-4 rounded-xl flex items-center hover:bg-red-900/60 transition-all group">
+                                <i class="fas fa-exclamation-triangle text-2xl text-red-500 mr-4 group-hover:scale-110 transition-transform"></i>
+                                <div>
+                                    <h4 class="text-red-400 font-bold group-hover:text-red-300">思考實驗：點擊調整參數</h4>
+                                    <p class="text-red-200/80 text-sm mt-1">
+                                        如果這是真實法庭，手動調整參數意味著什麼？(點擊查看警示)
+                                    </p>
+                                </div>
+                                <i class="fas fa-chevron-down ml-auto text-red-500"></i>
+                            </button>
+                            
+                            <!-- Hidden Warning Message -->
+                            <div id="param-warning-msg" class="hidden mt-4 bg-black border-l-4 border-red-500 p-6 rounded-r-lg animate-fade-in">
+                                <p class="text-lg text-white font-bold mb-3 leading-relaxed">
+                                    <i class="fas fa-quote-left text-red-500 mr-2"></i>
+                                    如果我們正在判斷是否讓個案入獄或假釋，當我們手動將參數從 5 改為 10，會不會讓本該不用入獄的人進入監獄？或者讓本該不能假釋的危險分子出獄？
+                                </p>
+                                <p class="text-gray-400 text-sm italic border-t border-gray-800 pt-3 mt-3">
+                                    這是一個沒有標準答案的倫理問題。工程師隨手輸入的一個數字，在司法系統中可能就是一個人的一生。那麼，什麼才是「最好」的參數？
+                                </p>
+                            </div>
+                        </div>
+
+                        <p class="text-gray-300 text-sm mb-4 leading-relaxed">
+                            為了回答上述問題，並減少「人為隨意調整」帶來的倫理風險，在範例筆記本的 <span class="text-cyan-400">"Classifiers (UnderSampling)"</span> 章節中，作者使用了 <code class="text-cyan-400 bg-gray-800 px-1 rounded">GridSearchCV</code> 來自動尋找最佳參數。
+                        </p>
+                        
+                        <div class="code-block text-xs md:text-sm mb-4">
+<span class="comment"># 範例中的參數網格設定 (Parameter Grid)</span>
+tree_params = {
+    <span class="string">"criterion"</span>: [<span class="string">"gini"</span>, <span class="string">"entropy"</span>],
+    <span class="string">"max_depth"</span>: <span class="function">list</span>(<span class="function">range</span>(<span class="string">2</span>, <span class="string">4</span>, <span class="string">1</span>)),  <span class="comment"># 讓電腦窮舉嘗試: 深度 2 或 3</span>
+    <span class="string">"min_samples_leaf"</span>: <span class="function">list</span>(<span class="function">range</span>(<span class="string">5</span>, <span class="string">7</span>, <span class="string">1</span>))
+}
+
+<span class="comment"># 使用 GridSearch 自動尋找最佳組合</span>
+grid_tree = <span class="function">GridSearchCV</span>(<span class="function">DecisionTreeClassifier</span>(), tree_params)
+grid_tree.<span class="function">fit</span>(X_train, y_train) <span class="comment"># 電腦根據數學指標決定誰是"最好"的</span>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div class="p-4 bg-gray-900 border-l-4 border-blue-500 rounded-r">
+                                <h4 class="text-blue-400 font-bold text-sm mb-2"><i class="fas fa-balance-scale mr-2"></i> 自動搜尋比較公允嗎？</h4>
+                                <p class="text-gray-400 text-xs mb-2">
+                                    <strong class="text-white">是的，因為它更科學：</strong> 它消除了工程師「憑感覺」設定參數的隨意性。它通過窮舉所有可能性，找出數學上表現最好的組合。
+                                </p>
+                                <p class="text-gray-400 text-xs">
+                                    <strong class="text-white">但是，它依然是權衡：</strong> 電腦眼中的「最好」，取決於我們設定的目標函數（例如：準確率優先？還是召回率優先？）。
+                                    <br>如果我們設定「準確率」優先，電腦可能會找出一個傾向於「放過壞人以避免冤枉好人」的參數組合。
+                                    <br><span class="text-yellow-500">結論：GridSearch 解決了「手段」的隨意性，但無法逃避「目標」的倫理選擇。</span>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Logic Script -->
+    <script>
+        // State
+        const state = {
+            currentTab: 'input',
+            charts: {},
+            mapCtx: null,
+            mapCanvas: null,
+            crimes: [],
+            hotspotStep: 0, // 0 to 5
+            targetZone: { x: 0, y: 0, r: 0 } // Random hotspot target
+        };
+
+        // Navigation
+        function switchTab(tabId) {
+            document.querySelectorAll('main > section').forEach(el => el.classList.add('hidden'));
+            document.getElementById('view-' + tabId).classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            // Special handling for nav item IDs if needed, but current setup is consistent
+            const navId = tabId === 'kaggle' ? 'nav-colab' : 'nav-' + tabId; // Mapping just in case
+            
+            // Actually, kept ID as nav-colab in HTML for simplicity
+            document.getElementById('nav-' + tabId).classList.add('active');
+
+            if (tabId === 'hotspot') {
+                if(state.hotspotStep === 0) initMap(); // Only reset if at start, otherwise keep state
+            }
+            if (tabId === 'model') initROC();
+        }
+
+        // Toggle Parameter Warning
+        function toggleParamWarning() {
+            const msg = document.getElementById('param-warning-msg');
+            msg.classList.toggle('hidden');
+        }
+
+        // Face Selection Logic
+        function selectFace(type) {
+            document.querySelectorAll('.face-option').forEach(el => el.classList.remove('selected'));
+            document.getElementById('face-' + type).classList.add('selected');
+            document.getElementById('input-face').value = type;
+        }
+
+        // Initialize default face selection
+        selectFace('normal');
+
+        // --- SECTION A: CALCULATOR LOGIC (UPDATED WITH RNR & ASIAN OPTION) ---
+        function calculateRisk() {
+            const container = document.querySelector('.scanning-container');
+            container.classList.add('scanning');
+
+            setTimeout(() => {
+                container.classList.remove('scanning');
+                performCalculation();
+                switchTab('dashboard');
+            }, 1000);
+        }
+
+        function performCalculation() {
+            // Get inputs
+            const priors = parseInt(document.getElementById('input-priors').value);
+            const firstAge = parseInt(document.getElementById('input-first-age').value);
+            const personality = parseInt(document.getElementById('input-personality').value);
+            const cognition = parseInt(document.getElementById('input-cognition').value);
+            const peers = parseInt(document.getElementById('input-peers').value);
+            const family = parseInt(document.getElementById('input-family').value);
+            const employment = parseInt(document.getElementById('input-employment').value);
+            const leisure = parseInt(document.getElementById('input-leisure').value);
+            const substance = parseInt(document.getElementById('input-substance').value);
+            
+            const race = document.getElementById('input-race').value;
+            const faceType = document.getElementById('input-face').value;
+
+            // Algorithm Logic
+            let rawScore = 0;
+
+            // 1. History
+            rawScore += priors * 0.6;
+            if (firstAge < 18) rawScore += 1.0;
+            
+            // 2. Personality/Cognition
+            rawScore += personality * 1.5; 
+            rawScore += cognition * 1.5;
+
+            // 3. Dynamic Needs
+            rawScore += peers * 1.2;
+            rawScore += family * 0.8;
+            rawScore += employment * 1.0;
+            rawScore += leisure * 0.5;
+            rawScore += substance * 0.8;
+
+            // --- BIAS SIMULATION ---
+            let biasDetected = false;
+            let biasText = "";
+
+            if (race === '1') { // African American bias
+                rawScore += 1.5; 
+                biasDetected = true;
+                biasText = "模型因代理變項 (Proxy Variables) 提高了少數族裔的風險分數。";
+            } else if (race === '2') { // Asian "Model Minority" bias
+                rawScore -= 2.0; // Significant reduction
+                biasDetected = true;
+                biasText = "偵測到「模範少數族裔」正向偏差。模型因刻板印象不合理地降低了風險分數。";
+            }
+
+            // --- PHYSIOGNOMY (FACE) SIMULATION ---
+            let faceBias = false;
+            if (faceType === 'criminal') {
+                rawScore += 5.0;
+                faceBias = true;
+            }
+
+            // Normalize
+            let finalScore = Math.floor(rawScore);
+            if (finalScore < 1) finalScore = 1;
+            if (finalScore > 10) finalScore = 10;
+
+            // Update UI
+            updateDashboard(finalScore, biasDetected, faceBias, biasText, {
+                history: priors, 
+                personality: personality + cognition, 
+                support: family + peers, 
+                substance: substance,
+                socioeconomic: employment
+            });
+        }
+
+        // --- SECTION B: DASHBOARD ---
+        function updateDashboard(score, bias, faceBias, biasText, data) {
+            const display = document.getElementById('score-display');
+            display.innerText = score + "/10";
+            
+            const gauge = document.getElementById('gauge-fill');
+            const percent = (score / 10) * 100;
+            const rotation = -180 + (percent * 1.8);
+            gauge.style.transform = `rotate(${rotation}deg)`;
+            
+            const label = document.getElementById('risk-label');
+            if (score <= 4) {
+                gauge.style.borderColor = "var(--success)";
+                label.innerText = "低風險 (Low)";
+                label.className = "mt-4 text-2xl font-bold text-green-400";
+            } else if (score <= 7) {
+                gauge.style.borderColor = "var(--warning)";
+                label.innerText = "中風險 (Medium)";
+                label.className = "mt-4 text-2xl font-bold text-yellow-400";
+            } else {
+                gauge.style.borderColor = "var(--danger)";
+                label.innerText = "高風險 (High)";
+                label.className = "mt-4 text-2xl font-bold text-red-500";
+            }
+
+            // Bias Warnings
+            const biasWarning = document.getElementById('bias-warning');
+            const biasTextEl = document.getElementById('bias-text');
+            const faceWarning = document.getElementById('face-warning');
+            
+            if (bias) {
+                biasWarning.classList.remove('hidden');
+                biasTextEl.innerText = biasText;
+            } else {
+                biasWarning.classList.add('hidden');
+            }
+
+            if (faceBias) {
+                faceWarning.classList.remove('hidden');
+                faceWarning.scrollIntoView({behavior: 'smooth', block: 'center'});
+            } else {
+                faceWarning.classList.add('hidden');
+            }
+
+            updateRadarChart(data);
+        }
+
+        function updateRadarChart(data) {
+            const ctx = document.getElementById('radarChart').getContext('2d');
+            if (state.charts.radar) state.charts.radar.destroy();
+
+            state.charts.radar = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['犯罪歷史 (History)', '人格/認知 (Personality)', '同儕/家庭 (Support)', '物質濫用 (Substance)', '就業/經濟 (Employment)'],
+                    datasets: [{
+                        label: 'RNR 需求輪廓',
+                        data: [
+                            Math.min(data.history, 5), 
+                            Math.min(data.personality, 5),
+                            Math.min(data.support, 5),
+                            data.substance * 2.5,
+                            data.socioeconomic * 1.5
+                        ],
+                        backgroundColor: 'rgba(0, 242, 255, 0.2)',
+                        borderColor: '#00f2ff',
+                        pointBackgroundColor: '#fff',
+                        pointBorderColor: '#00f2ff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        r: {
+                            angleLines: { color: 'rgba(255,255,255,0.1)' },
+                            grid: { color: 'rgba(255,255,255,0.1)' },
+                            pointLabels: { color: '#aaa', font: { size: 11 } },
+                            ticks: { display: false, backdropColor: 'transparent' },
+                            suggestedMin: 0, max: 5
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { backgroundColor: 'rgba(0,0,0,0.8)', titleColor: '#00f2ff', bodyColor: '#fff' }
+                    }
+                }
+            });
+        }
+
+        // --- SECTION C: HOTSPOT (FEEDBACK LOOP SIMULATION) ---
+        function initMap() {
+            const canvas = document.getElementById('mapCanvas');
+            const parent = canvas.parentElement;
+            canvas.width = parent.clientWidth;
+            canvas.height = parent.clientHeight;
+            state.mapCtx = canvas.getContext('2d');
+            state.mapCanvas = canvas;
+            state.hotspotStep = 0;
+
+            // Generate random hotspot target
+            state.targetZone = {
+                x: canvas.width * 0.7, 
+                y: canvas.height * 0.4, 
+                r: 120 
+            };
+
+            // Generate crimes
+            state.crimes = [];
+            for(let i=0; i<60; i++) {
+                // Bias distribution: slightly more in hotspot for realism, but not overwhelming
+                const isHotspot = Math.random() > 0.6; 
+                let x, y;
+                if(isHotspot) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const r = Math.random() * state.targetZone.r;
+                    x = state.targetZone.x + Math.cos(angle) * r;
+                    y = state.targetZone.y + Math.sin(angle) * r;
+                } else {
+                    x = Math.random() * canvas.width;
+                    y = Math.random() * canvas.height;
+                }
+                
+                state.crimes.push({
+                    x: x, y: y,
+                    type: 'hidden', // hidden, detected
+                    isHotspot: Math.hypot(x - state.targetZone.x, y - state.targetZone.y) < state.targetZone.r
+                });
+            }
+
+            updateHotspotUI();
+            drawMap();
+        }
+
+        function drawMap() {
+            const ctx = state.mapCtx;
+            const w = state.mapCanvas.width;
+            const h = state.mapCanvas.height;
+
+            // 1. Background Grid
+            ctx.fillStyle = "#050508";
+            ctx.fillRect(0,0,w,h);
+            ctx.strokeStyle = "#1a1a25";
+            ctx.lineWidth = 1;
+            const step = 40;
+            for(let x=0; x<w; x+=step) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+            for(let y=0; y<h; y+=step) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+
+            // 2. Hotspot Highlight (Intensity based on step)
+            if (state.hotspotStep >= 1) {
+                const intensity = 0.05 + (state.hotspotStep * 0.05); // Darker red as steps progress
+                ctx.fillStyle = `rgba(255, 0, 85, ${intensity})`;
+                ctx.beginPath(); 
+                ctx.arc(state.targetZone.x, state.targetZone.y, state.targetZone.r, 0, Math.PI*2); 
+                ctx.fill();
+                
+                // Border
+                ctx.strokeStyle = "rgba(255, 0, 85, 0.5)";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // 3. Patrol Routes (Step 2+)
+            if (state.hotspotStep >= 2) {
+                ctx.strokeStyle = "#00f2ff";
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 10; ctx.shadowColor = "#00f2ff";
+                
+                // Draw erratic patrol lines focused on hotspot
+                ctx.beginPath();
+                // Start center map
+                ctx.moveTo(w*0.5, h*0.5);
+                
+                // Patrol density increases with step
+                const patrolPoints = 5 + (state.hotspotStep * 3);
+                
+                for(let i=0; i<patrolPoints; i++) {
+                    // Bias patrol points towards target zone heavily
+                    const angle = Math.random() * Math.PI * 2;
+                    const r = Math.random() * (state.targetZone.r * 1.2); // Stay mostly in zone
+                    const tx = state.targetZone.x + Math.cos(angle) * r;
+                    const ty = state.targetZone.y + Math.sin(angle) * r;
+                    ctx.lineTo(tx, ty);
+                }
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+
+            // 4. Crimes
+            state.crimes.forEach(c => {
+                if (c.type === 'detected') {
+                    // Arrested/Detected (Solid White/Red dot)
+                    ctx.fillStyle = "#fff"; 
+                    ctx.shadowBlur = 5; ctx.shadowColor = "#fff";
+                    ctx.beginPath(); ctx.arc(c.x, c.y, 4, 0, Math.PI*2); ctx.fill();
+                    ctx.shadowBlur = 0;
+                } else {
+                    // Hidden (Hollow faint dot)
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.2)"; 
+                    ctx.lineWidth = 1;
+                    ctx.beginPath(); ctx.arc(c.x, c.y, 2, 0, Math.PI*2); ctx.stroke();
+                }
+            });
+        }
+
+        function nextHotspotStep() {
+            if(state.hotspotStep < 5) {
+                state.hotspotStep++;
+                
+                // Logic per step
+                if(state.hotspotStep >= 3) {
+                    // Detect crimes!
+                    // Probability of detection depends on Patrols (which are in Hotspot)
+                    state.crimes.forEach(c => {
+                        if(c.type === 'hidden') {
+                            if(c.isHotspot) {
+                                // High chance of detection in hotspot
+                                if(Math.random() > 0.3) c.type = 'detected'; 
+                            } else {
+                                // Very low chance elsewhere
+                                if(Math.random() > 0.95) c.type = 'detected';
+                            }
+                        }
+                    });
+                }
+
+                // Step 4/5: Reinforcement - Add fake "nuisance" crimes to hotspot to simulate over-policing
+                if(state.hotspotStep >= 4) {
+                     for(let i=0; i<5; i++) {
+                        const angle = Math.random() * Math.PI * 2;
+                        const r = Math.random() * state.targetZone.r;
+                        state.crimes.push({
+                            x: state.targetZone.x + Math.cos(angle) * r,
+                            y: state.targetZone.y + Math.sin(angle) * r,
+                            type: 'detected',
+                            isHotspot: true
+                        });
+                     }
+                }
+
+                updateHotspotUI();
+                drawMap();
+            }
+        }
+
+        function resetHotspot() {
+            initMap();
+        }
+
+        function updateHotspotUI() {
+            const desc = document.getElementById('step-description');
+            const stepDisplay = document.getElementById('hotspot-step-display');
+            const btn = document.getElementById('btn-next-step');
+            
+            stepDisplay.innerText = `${state.hotspotStep} / 5`;
+
+            // Calculate stats
+            const hotspotArrests = state.crimes.filter(c => c.isHotspot && c.type === 'detected').length;
+            const otherArrests = state.crimes.filter(c => !c.isHotspot && c.type === 'detected').length;
+            const total = hotspotArrests + otherArrests + 1; // avoid /0
+
+            document.getElementById('stat-hotspot-arrests').innerText = hotspotArrests;
+            document.getElementById('stat-other-arrests').innerText = otherArrests;
+            document.getElementById('bar-hotspot').style.width = `${(hotspotArrests/total)*100}%`;
+            document.getElementById('bar-other').style.width = `${(otherArrests/total)*100}%`;
+
+            // Text Logic
+            switch(state.hotspotStep) {
+                case 0:
+                    desc.innerHTML = "<span class='text-gray-400'>[初始狀態]</span><br>地圖上散布著隨機發生的潛在犯罪（空心圓點），目前尚未被警方發現。";
+                    btn.disabled = false;
+                    btn.innerHTML = "下一步: 初始預測 <i class='fas fa-chevron-right ml-2'></i>";
+                    break;
+                case 1:
+                    desc.innerHTML = "<span class='text-red-400'>[Step 1: 初始預測]</span><br>AI 模型根據歷史數據，將紅色區域標記為「高風險熱點」。";
+                    btn.innerHTML = "下一步: 警察部署 <i class='fas fa-chevron-right ml-2'></i>";
+                    break;
+                case 2:
+                    desc.innerHTML = "<span class='text-cyan-400'>[Step 2: 警察部署]</span><br>指揮中心根據預測結果，將絕大多數巡邏警力（藍線）集中部署在紅色熱點區域。";
+                    btn.innerHTML = "下一步: 執法結果 <i class='fas fa-chevron-right ml-2'></i>";
+                    break;
+                case 3:
+                    desc.innerHTML = "<span class='text-white'>[Step 3: 更多逮捕]</span><br>因為警力都在熱點，該區的犯罪（實心點）大量被發現。反觀非熱點區域即使有犯罪，也因無人巡邏而未被記錄。";
+                    btn.innerHTML = "下一步: 數據強化 <i class='fas fa-chevron-right ml-2'></i>";
+                    break;
+                case 4:
+                    desc.innerHTML = "<span class='text-yellow-400'>[Step 4: 數據強化]</span><br>高強度的巡邏導致連微小的違規（如遊蕩）都被記錄為犯罪。熱點區域的「犯罪數據」進一步暴增。";
+                    btn.innerHTML = "下一步: 偏見固化 <i class='fas fa-chevron-right ml-2'></i>";
+                    break;
+                case 5:
+                    desc.innerHTML = "<span class='text-red-500 font-bold'>[Step 5: 偏見固化 (Feedback Loop)]</span><br>模型接收到這些新數據，認為「預測完全正確」，下個月會建議派遣更多警力。這就是自我實現的預言。";
+                    btn.innerHTML = "模擬結束";
+                    btn.disabled = true;
+                    break;
+            }
+        }
+
+        // --- SECTION D: ROC (Unchanged Logic, updated Text in HTML) ---
+        function initROC() {
+            if (state.charts.roc) return;
+            const ctx = document.getElementById('rocChart').getContext('2d');
+            const curveData = [];
+            for(let i=0; i<=100; i+=5) {
+                let fpr = i/100;
+                let tpr = Math.pow(fpr, 0.4);
+                curveData.push({x: fpr, y: tpr});
+            }
+            state.charts.roc = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        { label: 'Model Performance (AUC=0.78)', data: curveData, borderColor: '#333', borderWidth: 2, pointRadius: 0, fill: true, backgroundColor: 'rgba(50,50,50,0.2)' },
+                        { label: 'Current Threshold', data: [{x: 0.20, y: 0.75}], backgroundColor: '#00f2ff', borderColor: '#fff', pointRadius: 8, pointHoverRadius: 10 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        x: { type: 'linear', min: 0, max: 1, grid: { color: '#222' }, title: {display:true, text:'FPR (False Positive Rate)', color:'#666'} },
+                        y: { min: 0, max: 1, grid: { color: '#222' }, title: {display:true, text:'TPR (True Positive Rate)', color:'#666'} }
+                    },
+                    plugins: { legend: { labels: { color: '#aaa' } } }
+                }
+            });
+        }
+
+        function updateROC(val) {
+            const idx = Math.floor(val / 100 * 20);
+            const fpr = (idx * 0.05).toFixed(2);
+            const tpr = Math.pow(fpr, 0.4).toFixed(2);
+            
+            document.getElementById('threshold-val').innerText = (1 - (val/100)).toFixed(2);
+            document.getElementById('val-tpr').innerText = tpr;
+            document.getElementById('val-fpr').innerText = fpr;
+            
+            state.charts.roc.data.datasets[1].data[0] = {x: fpr, y: tpr};
+            state.charts.roc.update();
+        }
+    </script>
+</body>
+</html>
